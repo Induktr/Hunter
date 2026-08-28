@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.abspath("."))
 
 import asyncio
 import threading
+import time
+import httpx
 import gradio as gr
 from src.app.main import main as run_hunter
 from src.shared.core.logger import logger
@@ -13,15 +15,9 @@ from src.sensors.search_engine import search_engine
 from src.brain.ai_client import ai_researcher
 from src.shared.utils.excel_manager import excel_manager
 
-# Optional Hugging Face ZeroGPU decorator support
-try:
-    import spaces
-    gpu_decorator = spaces.GPU
-except ImportError:
-    def gpu_decorator(func):
-        return func
-
-# Function to run the Hunter background supervisor loop in a dedicated thread
+# ---------------------------------------------------------------------------
+# 1. Background Hunter Engine Worker
+# ---------------------------------------------------------------------------
 def start_background_hunter():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -31,12 +27,50 @@ def start_background_hunter():
     except Exception as e:
         logger.error(f"Hunter background loop error: {e}")
 
-# Start background thread automatically when app.py loads
 worker_thread = threading.Thread(target=start_background_hunter, daemon=True)
 worker_thread.start()
 
-# Gradio Web Interface for Monitoring and Manual Research
-@gpu_decorator
+# ---------------------------------------------------------------------------
+# 2. Internal 24/7 Self-Heartbeat & Keep-Alive Daemon
+# ---------------------------------------------------------------------------
+def start_internal_heartbeat():
+    """
+    Self-pinging loop running 24/7 inside the container to generate continuous activity
+    and prevent idle sleeps.
+    """
+    logger.info("💓 Internal Self-Ping Heartbeat Daemon initialized...")
+    time.sleep(15) # Wait for Gradio server to boot
+    
+    space_name = os.getenv("SPACE_ID", "Nikits3/hunter-sniper")
+    hf_token = os.getenv("HF_TOKEN", "")
+    
+    headers = {"User-Agent": "Hunter-Self-Pinger/1.0"}
+    if hf_token:
+        headers["Authorization"] = f"Bearer {hf_token}"
+
+    while True:
+        try:
+            # 1. Local Gradio port heartbeat
+            with httpx.Client(timeout=10.0) as client:
+                res = client.get("http://127.0.0.1:7860/")
+                logger.info(f"💓 [Self-Heartbeat] Local ping OK ({res.status_code})")
+                
+                # 2. External HF API live ping if token is present
+                if hf_token:
+                    api_url = f"https://huggingface.co/api/spaces/{space_name}"
+                    res_api = client.get(api_url, headers=headers)
+                    logger.info(f"💓 [HF-API Heartbeat] Space status: {res_api.status_code}")
+        except Exception as e:
+            logger.debug(f"Heartbeat tick: {e}")
+            
+        time.sleep(10 * 60) # Ping every 10 minutes
+
+heartbeat_thread = threading.Thread(target=start_internal_heartbeat, daemon=True)
+heartbeat_thread.start()
+
+# ---------------------------------------------------------------------------
+# 3. Gradio Web Control Dashboard
+# ---------------------------------------------------------------------------
 def perform_web_research_sync(topic: str):
     if not topic or not topic.strip():
         return "⚠️ Please enter a topic for research."
@@ -53,7 +87,7 @@ def perform_web_research_sync(topic: str):
         return f"Error: {e}"
 
 def get_status():
-    return "🟢 **Hunter AI Sniper Status:** RUNNING 24/7 (Djinni, LinkedIn, Upwork, Telegram Listeners Active)"
+    return "🟢 **Hunter AI Sniper Status:** RUNNING 24/7 (Djinni, LinkedIn, Upwork, Telegram Listeners & Heartbeat Active)"
 
 with gr.Blocks(title="Hunter AI Job Sniper", theme=gr.themes.Soft()) as demo:
     gr.Markdown("# 🎯 Hunter AI Job Sniper — Control Dashboard")
@@ -76,6 +110,7 @@ with gr.Blocks(title="Hunter AI Job Sniper", theme=gr.themes.Soft()) as demo:
         - 🟢 **LinkedIn Jobs Scraper:** European remote feed with 2-stage AI cascade
         - 🟢 **Telegram Listener:** Real-time MTProto channel socket
         - 🟢 **TSD Cognitive Engine:** 19-point First Principles & Chris Voss Negotiation
+        - 🟢 **Heartbeat Daemon:** Continuous 24/7 self-ping keep-alive
         """)
 
 if __name__ == "__main__":
