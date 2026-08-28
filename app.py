@@ -15,6 +15,14 @@ from src.sensors.search_engine import search_engine
 from src.brain.ai_client import ai_researcher
 from src.shared.utils.excel_manager import excel_manager
 
+# Explicit Hugging Face ZeroGPU support
+try:
+    import spaces
+    gpu_decorator = spaces.GPU
+except Exception:
+    def gpu_decorator(func):
+        return func
+
 # ---------------------------------------------------------------------------
 # 1. Background Hunter Engine Worker
 # ---------------------------------------------------------------------------
@@ -39,7 +47,7 @@ def start_internal_heartbeat():
     and prevent idle sleeps.
     """
     logger.info("💓 Internal Self-Ping Heartbeat Daemon initialized...")
-    time.sleep(15) # Wait for Gradio server to boot
+    time.sleep(15)
     
     space_name = os.getenv("SPACE_ID", "Nikits3/hunter-sniper")
     hf_token = os.getenv("HF_TOKEN", "")
@@ -50,12 +58,10 @@ def start_internal_heartbeat():
 
     while True:
         try:
-            # 1. Local Gradio port heartbeat
             with httpx.Client(timeout=10.0) as client:
                 res = client.get("http://127.0.0.1:7860/")
                 logger.info(f"💓 [Self-Heartbeat] Local ping OK ({res.status_code})")
                 
-                # 2. External HF API live ping if token is present
                 if hf_token:
                     api_url = f"https://huggingface.co/api/spaces/{space_name}"
                     res_api = client.get(api_url, headers=headers)
@@ -63,14 +69,15 @@ def start_internal_heartbeat():
         except Exception as e:
             logger.debug(f"Heartbeat tick: {e}")
             
-        time.sleep(10 * 60) # Ping every 10 minutes
+        time.sleep(10 * 60)
 
 heartbeat_thread = threading.Thread(target=start_internal_heartbeat, daemon=True)
 heartbeat_thread.start()
 
 # ---------------------------------------------------------------------------
-# 3. Gradio Web Control Dashboard
+# 3. Gradio Web Control Dashboard (Decorated with @spaces.GPU for ZeroGPU)
 # ---------------------------------------------------------------------------
+@gpu_decorator
 def perform_web_research_sync(topic: str):
     if not topic or not topic.strip():
         return "⚠️ Please enter a topic for research."
