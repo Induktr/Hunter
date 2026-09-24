@@ -51,32 +51,44 @@ class DjinniListener:
                         continue
 
                     soup = BeautifulSoup(response.text, "html.parser")
-                    job_links = soup.find_all("a", href=lambda href: href and "/jobs/" in href and href.split("/jobs/")[1][:1].isdigit())
 
-                    for link_elem in job_links:
+                    # 2026 Djinni HTML: job cards are <div class="job-item" id="job-item-{ID}">
+                    job_cards = soup.find_all("div", class_="job-item")
+
+                    if not job_cards:
+                        logger.warning(f"Djinni: No job-item cards found for '{keyword}' (exp={exp}). HTML structure may have changed.")
+                        continue
+
+                    for card in job_cards:
                         try:
-                            href = link_elem["href"]
-                            if "reviews" in href: continue
+                            # Extract numeric job ID from div id="job-item-842628"
+                            card_id = card.get("id", "")
+                            if not card_id.startswith("job-item-"):
+                                continue
+                            numeric_id = card_id.replace("job-item-", "")
+                            job_id = f"djinni_{numeric_id}"
 
-                            job_id = f"djinni_{href.split('/')[2].split('-')[0]}"
-                            
                             # Persistent Deduplication Check (Saves 60% quota)
                             if await dedup_store.is_processed(job_id):
                                 continue
-                            
+
                             await dedup_store.mark_processed(job_id)
 
-                            title = link_elem.text.strip()
-                            if not title: continue
+                            # Extract title from <h2 class="job-item__position">
+                            title_elem = card.find("h2", class_="job-item__position")
+                            title = title_elem.text.strip() if title_elem else ""
+                            if not title:
+                                continue
 
-                            full_link = "https://djinni.co" + href
-                            container = link_elem.find_parent("div", class_=lambda c: c and "job" in c)
-                            if not container:
-                                container = link_elem.find_parent("li") or link_elem.find_parent("div")
-                            
-                            desc_text = container.get_text(separator="\n").strip() if container else title
+                            # Extract link from <a class="job_item__header-link">
+                            link_elem = card.find("a", class_="job_item__header-link")
+                            href = link_elem["href"] if link_elem and link_elem.get("href") else f"/jobs/{numeric_id}/"
+                            full_link = "https://djinni.co" + href if href.startswith("/") else href
+
+                            # Extract description from the entire card text
+                            desc_text = card.get_text(separator="\n").strip()
                             full_text = f"Title: {title}\nDescription: {desc_text}"
-                            
+
                             # Fast content filter check
                             if ContentFilter.check(full_text):
                                 logger.info(f"Djinni: Analyzing new candidate job: {title}")
