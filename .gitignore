@@ -1,5 +1,5 @@
+﻿*.session
+*.session-journal
 .env
-
 logs
-
 __pycache__
