@@ -1,10 +1,6 @@
 import re
 
 class ContentFilter:
-    """
-    Class for primary vacancy filtering.
-    """
-    
     STOP_WORDS = [
         r"casino", r"crypto", r"sales", r"gambling", r"office",
         r"казино", r"крипта", r"продажи", r"гемблинг", r"офис",
@@ -13,27 +9,21 @@ class ContentFilter:
     ]
     
     KEY_WORDS = [
-        r"junior", r"джуниор", r"джун", r"middle", r"миддл", r"intern", r"стажер",
-        r"react", r"frontend", r"js", r"typescript", r"next.js"
+      r"Middle", r"Intern", r"Senior", r"Lead", r"Company", r"CTO", r"Founder", r"Creator", r"Business", r"Tech", r"Tech Leader", 
+      r"React", r"Frontend", r"JS", r"Typescript", r"Next.js", r"Vite", r"Tailwind"
     ]
 
     @classmethod
     def check(cls, text: str) -> bool:
-        """
-        Runs both Hard and Soft filters.
-        Returns True if passed, False otherwise.
-        """
         if not text:
             return False
             
         text_lower = text.lower()
 
-        # Hard Filter: Stop words
         for stop_word in cls.STOP_WORDS:
             if re.search(stop_word, text_lower):
                 return False
 
-        # Soft Filter: Key words
         found_key = False
         for key_word in cls.KEY_WORDS:
             if re.search(key_word, text_lower):
