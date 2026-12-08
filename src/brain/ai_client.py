@@ -13,7 +13,7 @@ class AIResearcher:
     thoroughly audited through the TSD (Socratic Dialogue Protocol v27.2.2) methodology.
     """
     def __init__(self):
-        self.model_id = "gemini-3.8-flash"
+        self.model_id = "gemini-4-hydrogen"
 
     async def perform_research(self, topic: str, search_results: str) -> list[dict]:
         """

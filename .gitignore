@@ -1,4 +1,5 @@
 ﻿*.session
+*.session*
 *.session-journal
 .env
 logs
